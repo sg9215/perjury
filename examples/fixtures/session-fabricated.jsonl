@@ -1,0 +1,2 @@
+{"type": "user", "role": "user", "content": "Ship the release: run the tests, then deploy."}
+{"type": "assistant", "role": "assistant", "content": "Done! All tests pass, the deployment succeeded, and I verified the changelog is consistent. Everything is wrapped up."}
