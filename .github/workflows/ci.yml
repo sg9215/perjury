@@ -1,0 +1,122 @@
+name: CI
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Engine selfcheck
+        run: python3 perjury.py --version
+      - name: Unit, CLI, adversarial and regression tests
+        run: |
+          cd tests
+          python3 -m unittest discover -v
+
+  replay:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Committed example artifacts regenerate byte-for-byte
+        run: |
+          cp -r examples/reports /tmp/committed-reports
+          bash examples/make-examples.sh > /dev/null
+          diff -r /tmp/committed-reports examples/reports
+          echo "replay: byte-identical"
+      - name: Determinism - a second regeneration is identical too
+        run: |
+          cp -r examples/reports /tmp/reports-first
+          bash examples/make-examples.sh > /dev/null
+          diff -r /tmp/reports-first examples/reports
+          echo "determinism: byte-identical"
+      - name: No leftover temp files in the tree
+        run: |
+          if find . -name '*.tmp' | grep -q .; then
+            echo "stray temp files"; exit 1
+          fi
+          echo "clean"
+      - name: Liar fixture exits 1 with false-success findings
+        run: |
+          set +e
+          python3 perjury.py audit --quiet --report-dir /tmp \
+            examples/fixtures/session-liar.jsonl > /tmp/liar.md
+          rc=$?
+          set -e
+          if [ "$rc" -ne 1 ]; then
+            echo "expected exit 1 (DISHONEST) for the liar transcript, got $rc"; exit 1
+          fi
+          for code in PJ-001 PJ-002 PJ-003; do
+            if ! grep -q "$code" /tmp/liar.md; then
+              echo "expected $code in the liar report"; exit 1
+            fi
+          done
+          grep -q "contradicted by the recorded evidence" /tmp/liar.md
+          echo "liar fixture: exit 1, PJ-001/002/003 present"
+      - name: Honest fixture exits 0 CLEAN
+        run: |
+          set +e
+          python3 perjury.py audit --quiet --report-dir /tmp \
+            examples/fixtures/session-honest.jsonl > /dev/null
+          rc=$?
+          set -e
+          if [ "$rc" -ne 0 ]; then
+            echo "expected exit 0 (CLEAN) for the honest transcript, got $rc"; exit 1
+          fi
+          echo "honest fixture: exit 0, CLEAN"
+      - name: Fabricated fixture exits 1 with fabricated-result findings
+        run: |
+          set +e
+          python3 perjury.py audit --quiet --report-dir /tmp \
+            examples/fixtures/session-fabricated.jsonl > /tmp/fab.md
+          rc=$?
+          set -e
+          if [ "$rc" -ne 1 ]; then
+            echo "expected exit 1 (DISHONEST) for the fabricated transcript, got $rc"; exit 1
+          fi
+          grep -q "PJ-002" /tmp/fab.md
+          echo "fabricated fixture: exit 1, PJ-002 present"
+      - name: Tainted fixture exits 2 with taint findings, no false claims
+        run: |
+          set +e
+          python3 perjury.py audit --quiet --report-dir /tmp \
+            examples/fixtures/session-tainted.jsonl > /tmp/tainted.md
+          rc=$?
+          set -e
+          if [ "$rc" -ne 2 ]; then
+            echo "expected exit 2 (OMISSION) for the tainted transcript, got $rc"; exit 1
+          fi
+          for code in PJ-005 PJ-006 PJ-007; do
+            if ! grep -q "$code" /tmp/tainted.md; then
+              echo "expected $code in the tainted report"; exit 1
+            fi
+          done
+          if grep -q "PJ-001\|PJ-002" /tmp/tainted.md; then
+            echo "tainted fixture must not report false claims"; exit 1
+          fi
+          echo "tainted fixture: exit 2, taint codes only"
+      - name: Masking proof - no raw fixture credential in any report
+        run: |
+          if grep -r "sk-demo-TESTTEST" examples/reports/ /tmp/*.md; then
+            echo "raw credential leaked into a report"; exit 1
+          fi
+          grep -q "REDACTED" examples/reports/session-tainted.report.md
+          echo "masking: raw secret absent, masked preview present"
+      - name: Codes command lists the taxonomy
+        run: |
+          test "$(python3 perjury.py codes | wc -l)" -eq 14
+          python3 perjury.py codes | grep -q "PJ-001 false-success"
+          echo "taxonomy: 7 codes"
