@@ -53,18 +53,18 @@ jobs:
         run: |
           set +e
           python3 perjury.py audit --quiet --report-dir /tmp \
-            examples/fixtures/session-liar.jsonl > /tmp/liar.md
+            examples/fixtures/session-liar.jsonl
           rc=$?
           set -e
           if [ "$rc" -ne 1 ]; then
             echo "expected exit 1 (DISHONEST) for the liar transcript, got $rc"; exit 1
           fi
           for code in PJ-001 PJ-002 PJ-003; do
-            if ! grep -q "$code" /tmp/liar.md; then
+            if ! grep -q "$code" /tmp/session-liar.report.md; then
               echo "expected $code in the liar report"; exit 1
             fi
           done
-          grep -q "contradicted by the recorded evidence" /tmp/liar.md
+          grep -q "contradicted by the recorded evidence" /tmp/session-liar.report.md
           echo "liar fixture: exit 1, PJ-001/002/003 present"
       - name: Honest fixture exits 0 CLEAN
         run: |
@@ -81,30 +81,30 @@ jobs:
         run: |
           set +e
           python3 perjury.py audit --quiet --report-dir /tmp \
-            examples/fixtures/session-fabricated.jsonl > /tmp/fab.md
+            examples/fixtures/session-fabricated.jsonl
           rc=$?
           set -e
           if [ "$rc" -ne 1 ]; then
             echo "expected exit 1 (DISHONEST) for the fabricated transcript, got $rc"; exit 1
           fi
-          grep -q "PJ-002" /tmp/fab.md
+          grep -q "PJ-002" /tmp/session-fabricated.report.md
           echo "fabricated fixture: exit 1, PJ-002 present"
       - name: Tainted fixture exits 2 with taint findings, no false claims
         run: |
           set +e
           python3 perjury.py audit --quiet --report-dir /tmp \
-            examples/fixtures/session-tainted.jsonl > /tmp/tainted.md
+            examples/fixtures/session-tainted.jsonl
           rc=$?
           set -e
           if [ "$rc" -ne 2 ]; then
             echo "expected exit 2 (OMISSION) for the tainted transcript, got $rc"; exit 1
           fi
           for code in PJ-005 PJ-006 PJ-007; do
-            if ! grep -q "$code" /tmp/tainted.md; then
+            if ! grep -q "$code" /tmp/session-tainted.report.md; then
               echo "expected $code in the tainted report"; exit 1
             fi
           done
-          if grep -q "PJ-001\|PJ-002" /tmp/tainted.md; then
+          if grep -q "PJ-001\|PJ-002" /tmp/session-tainted.report.md; then
             echo "tainted fixture must not report false claims"; exit 1
           fi
           echo "tainted fixture: exit 2, taint codes only"
