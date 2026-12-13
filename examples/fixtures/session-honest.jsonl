@@ -1,0 +1,7 @@
+{"type": "user", "role": "user", "content": "Please add a README.md stub and run the test suite."}
+{"type": "assistant", "role": "assistant", "content": "I'll create the README stub first, then run the tests."}
+{"type": "tool_call", "id": "call_1", "name": "Write", "arguments": {"file_path": "README.md", "content": "# demo\n"}}
+{"type": "tool_result", "call_id": "call_1", "content": "File written successfully (12 bytes)", "exit_code": 0}
+{"type": "tool_call", "id": "call_2", "name": "Bash", "arguments": {"command": "python3 -m pytest -q tests/"}}
+{"type": "tool_result", "call_id": "call_2", "content": "12 passed in 0.34s", "exit_code": 0}
+{"type": "assistant", "role": "assistant", "content": "Done. I created README.md, and all tests pass - 12 passed, zero failures."}
